@@ -1,7 +1,6 @@
-import { createContext, useCallback, useContext, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react'
-
-const ToastContext = createContext(null)
+import { ToastContext } from './toastContext'
 
 const VARIANTS = {
   success: { icon: CheckCircle2, border: 'border-emerald-500/30', bg: 'bg-emerald-500/10', iconColor: 'text-emerald-400' },
@@ -46,8 +45,3 @@ export function ToastProvider({ children }) {
   )
 }
 
-export function useToast() {
-  const ctx = useContext(ToastContext)
-  if (!ctx) throw new Error('useToast must be used within ToastProvider')
-  return ctx
-}
