@@ -14,7 +14,7 @@ const MC_COLORS = {
   red: '#ff5555',
   light_purple: '#ff55ff',
   yellow: '#ffff55',
-  white: '#ffffff'
+  white: '#f1f5f9'
 }
 
 const LEGACY_CODES = {
@@ -27,9 +27,15 @@ const LEGACY_CODES = {
 }
 
 const DEFAULT_COLORS = {
-  chat: 'text-neutral-100',
+  chat: 'text-slate-100',
   system: 'text-amber-300',
   game_info: 'text-cyan-300'
+}
+
+const TYPE_TAGS = {
+  chat: 'text-sky-300 bg-sky-500/10 border-sky-500/20',
+  system: 'text-amber-300 bg-amber-500/10 border-amber-500/20',
+  game_info: 'text-cyan-300 bg-cyan-500/10 border-cyan-500/20'
 }
 
 function resolveColor(color) {
@@ -42,16 +48,17 @@ function styleFor(part) {
   const style = {}
   const color = resolveColor(part.color)
   if (color) {
-    // dark colors need a slight lighten on black backgrounds for readability
     style.color = color
     if (['black', 'dark_blue', 'dark_green', 'dark_aqua', 'dark_red', 'dark_purple', 'dark_gray'].includes(String(part.color).toLowerCase())) {
       style.filter = 'brightness(1.45)'
     }
   }
-  if (part.bold) style.fontWeight = 'bold'
+  if (part.bold) style.fontWeight = '700'
   if (part.italic) style.fontStyle = 'italic'
-  if (part.underlined) style.textDecoration = 'underline'
-  if (part.strikethrough) style.textDecoration = (style.textDecoration ? `${style.textDecoration} line-through` : 'line-through')
+  const decorations = []
+  if (part.underlined) decorations.push('underline')
+  if (part.strikethrough) decorations.push('line-through')
+  if (decorations.length) style.textDecoration = decorations.join(' ')
   if (part.obfuscated) style.filter = `${style.filter || ''} blur(1px)`.trim()
   return style
 }
@@ -84,12 +91,11 @@ function renderPart(part, index, onCommand) {
   const click = part.clickEvent
   const key = `${index}-${part.text}`
 
-  let content = part.text
   if (click?.action === 'open_url' && /^https?:\/\//i.test(click.value)) {
     return (
       <a key={key} href={click.value} target="_blank" rel="noopener noreferrer" style={style}
         className="underline decoration-dotted hover:decoration-solid" title={part.hoverText}>
-        {content}
+        {part.text}
       </a>
     )
   }
@@ -98,14 +104,14 @@ function renderPart(part, index, onCommand) {
       <button key={key} type="button" onClick={() => onCommand(click.value)}
         style={{ font: 'inherit', ...style }} title={part.hoverText || click.value}
         className="underline decoration-dotted hover:text-white cursor-pointer text-left">
-        {content}
+        {part.text}
       </button>
     )
   }
-  return <span key={key} style={style} title={part.hoverText}>{content}</span>
+  return <span key={key} style={style} title={part.hoverText}>{part.text}</span>
 }
 
-export default function LogLine({ entry, onCommand, showId = false, compact = false }) {
+export default function LogLine({ entry, onCommand, showId = false, showType = false, compact = false }) {
   if (!entry) return null
   const time = entry.time || ''
   const message = typeof entry.message === 'string'
@@ -117,10 +123,16 @@ export default function LogLine({ entry, onCommand, showId = false, compact = fa
     : parseLegacy(message)
 
   return (
-    <div className={`${DEFAULT_COLORS[entry.type] || 'text-neutral-400'} break-words`}>
-      {!compact && <span className="text-neutral-600 mr-2">[{time}]</span>}
-      {showId && <span className="text-blue-400 mr-2">[{entry.id}]</span>}
-      {parts.map((part, i) => renderPart(part, i, onCommand))}
+    <div className={`${DEFAULT_COLORS[entry.type] || 'text-slate-400'} flex items-baseline gap-2 break-words leading-relaxed`}>
+      {!compact && <span className="text-slate-600 font-mono text-[10px] shrink-0 tabular-nums">{time}</span>}
+      {compact && <span className="text-slate-700 font-mono text-[10px] shrink-0 tabular-nums">{time}</span>}
+      {showId && <span className="text-accent-300/90 bg-accent-500/10 border border-accent-500/20 rounded px-1.5 py-px font-mono text-[10px] shrink-0 max-w-[130px] truncate">{entry.id}</span>}
+      {showType && TYPE_TAGS[entry.type] && (
+        <span className={`text-[9px] uppercase tracking-wider font-semibold rounded border px-1.5 py-px shrink-0 ${TYPE_TAGS[entry.type]}`}>
+          {entry.type === 'game_info' ? 'GAME' : entry.type}
+        </span>
+      )}
+      <span className="min-w-0">{parts.map((part, i) => renderPart(part, i, onCommand))}</span>
     </div>
   )
 }

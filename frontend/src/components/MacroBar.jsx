@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Zap, Plus, X } from 'lucide-react'
+import { Zap, Plus, X, ChevronDown } from 'lucide-react'
 
 const STORAGE_KEY = 'afk-bot:macros'
 
@@ -45,39 +45,61 @@ export default function MacroBar({ onSend, disabled }) {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex items-center gap-1.5 text-[11px] text-neutral-400 hover:text-white"
+        className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 hover:text-slate-200 transition-colors"
       >
-        <Zap size={12} /> Macros ({macros.length}) {open ? '▴' : '▾'}
+        <Zap size={12} className="text-amber-400/80" />
+        Macros
+        <span className="font-mono text-slate-600">{macros.length}</span>
+        <ChevronDown size={11} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
 
+      {!open && macros.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {macros.slice(0, 6).map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              onClick={() => onSend(m.cmd)}
+              disabled={disabled}
+              title={`Send: ${m.cmd}`}
+              className="btn btn-ghost px-2.5 py-1 text-[10px] font-medium text-slate-300"
+            >
+              {m.name}
+            </button>
+          ))}
+        </div>
+      )}
+
       {open && (
-        <div className="mt-2 space-y-2 border border-neutral-800 rounded-md p-2 bg-black/40">
+        <div className="mt-2 panel-inset p-3 space-y-2.5 animate-fade-up">
           {macros.length === 0 && (
-            <p className="text-[11px] text-neutral-600">No macros yet. Save a command for one-click sending.</p>
+            <p className="text-[11px] text-slate-600">No macros saved. Add a label and a command for one-click sending.</p>
           )}
-          <div className="flex flex-wrap gap-1.5">
-            {macros.map((m) => (
-              <span key={m.id} className="inline-flex items-center gap-1 border border-neutral-700 rounded bg-neutral-900 text-[11px]">
-                <button
-                  type="button"
-                  onClick={() => onSend(m.cmd)}
-                  disabled={disabled}
-                  title={`Send: ${m.cmd}`}
-                  className="px-2 py-1 text-neutral-200 hover:text-white disabled:opacity-40"
-                >
-                  {m.name}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => removeMacro(m.id)}
-                  title={`Delete macro ${m.name}`}
-                  className="pr-1.5 text-neutral-600 hover:text-red-400"
-                >
-                  <X size={10} />
-                </button>
-              </span>
-            ))}
-          </div>
+          {macros.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {macros.map((m) => (
+                <span key={m.id} className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.03] text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => onSend(m.cmd)}
+                    disabled={disabled}
+                    title={`Send: ${m.cmd}`}
+                    className="px-2.5 py-1 text-slate-200 hover:text-white disabled:opacity-40"
+                  >
+                    {m.name}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => removeMacro(m.id)}
+                    title={`Delete macro ${m.name}`}
+                    className="pr-2 text-slate-600 hover:text-rose-400"
+                  >
+                    <X size={11} />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
 
           <form onSubmit={addMacro} className="flex gap-1.5">
             <input
@@ -85,20 +107,16 @@ export default function MacroBar({ onSend, disabled }) {
               onChange={(e) => setName(e.target.value)}
               placeholder="Label"
               maxLength={24}
-              className="w-24 bg-black border border-neutral-800 rounded px-2 py-1 text-[11px] outline-none focus:border-neutral-500"
+              className="field w-24 px-2 py-1.5 text-[11px]"
             />
             <input
               value={cmd}
               onChange={(e) => setCmd(e.target.value)}
               placeholder="Command or message"
               maxLength={256}
-              className="flex-1 min-w-0 bg-black border border-neutral-800 rounded px-2 py-1 text-[11px] outline-none focus:border-neutral-500"
+              className="field flex-1 min-w-0 px-2 py-1.5 text-[11px]"
             />
-            <button
-              type="submit"
-              disabled={!name.trim() || !cmd.trim()}
-              className="px-2 bg-white text-black rounded text-[11px] font-semibold disabled:opacity-40 inline-flex items-center gap-1"
-            >
+            <button type="submit" disabled={!name.trim() || !cmd.trim()} className="btn btn-primary px-2.5 py-1.5 text-[11px]">
               <Plus size={11} /> Add
             </button>
           </form>
