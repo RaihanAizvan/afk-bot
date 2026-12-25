@@ -18,6 +18,7 @@ export const api = {
   getHealth: () => client.get('/health'),
   start: (payload) => client.post('/start', payload),
   startProfiles: () => client.post('/start-profiles'),
+  startProfile: (id, usernames) => client.post(`/profiles/${encodeURIComponent(id)}/start`, usernames ? { usernames } : {}),
   stop: (id) => client.post('/stop', { id }),
   stopAll: () => client.post('/stop-all'),
   restart: (id) => client.post('/restart', { id }),
