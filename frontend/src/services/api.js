@@ -15,6 +15,7 @@ export function errorMessage(err, fallback = 'Request failed') {
 
 export const api = {
   getBots: () => client.get('/bots'),
+  getHealth: () => client.get('/health'),
   start: (payload) => client.post('/start', payload),
   startProfiles: () => client.post('/start-profiles'),
   stop: (id) => client.post('/stop', { id }),

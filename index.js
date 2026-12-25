@@ -500,6 +500,7 @@ app.get('/health', (req, res) => {
   res.status(200).json({
     ok: true,
     bots: Object.keys(bots).length,
+    maxBots: MAX_BOTS,
     profiles: profiles.length,
     uptime: process.uptime()
   })
