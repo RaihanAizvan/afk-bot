@@ -1,9 +1,12 @@
 import { useState } from 'react'
-import { Bookmark, BookmarkPlus, Play, Trash2, Check, X } from 'lucide-react'
+import { Bookmark, BookmarkPlus, Play, Trash2, Check, X, Users } from 'lucide-react'
 
-export default function ProfileBar({ profiles, selectedId, onSelect, onSave, onDelete, onDeployAll, busy }) {
+export default function ProfileBar({ profiles, selectedId, selectedProfile, onSelect, onSave, onDelete, onDeployAll, onDeployProfile, busy }) {
   const [saving, setSaving] = useState(false)
   const [name, setName] = useState('')
+  const roster = selectedProfile
+    ? (Array.isArray(selectedProfile.bots) && selectedProfile.bots.length ? selectedProfile.bots : [selectedProfile.username])
+    : []
 
   const submit = async (e) => {
     e.preventDefault()
@@ -32,11 +35,14 @@ export default function ProfileBar({ profiles, selectedId, onSelect, onSave, onD
           className="field flex-1 min-w-0 px-3 py-2 text-xs"
         >
           <option value="">Load a saved profile...</option>
-          {profiles.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name} — {p.username}@{p.host}:{p.port}
-            </option>
-          ))}
+          {profiles.map((p) => {
+            const count = p.bots?.length || 1
+            return (
+              <option key={p.id} value={p.id}>
+                {p.name} — {count} bot{count === 1 ? '' : 's'} @ {p.host}:{p.port}
+              </option>
+            )
+          })}
         </select>
         {selectedId && (
           <button
@@ -50,6 +56,33 @@ export default function ProfileBar({ profiles, selectedId, onSelect, onSave, onD
           </button>
         )}
       </div>
+
+      {/* Roster preview & one-click deploy for multi-bot profiles */}
+      {roster.length > 1 && (
+        <div className="panel-inset p-3 space-y-2.5 animate-fade-up">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+              <Users size={11} className="text-accent-400" /> {roster.length} bot roster
+            </span>
+            <button
+              type="button"
+              onClick={() => onDeployProfile(selectedProfile.id)}
+              disabled={busy}
+              className="btn btn-primary px-2.5 py-1 text-[10px]"
+            >
+              <Play size={10} /> Deploy all {roster.length}
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-1">
+            {roster.slice(0, 12).map((name, i) => (
+              <span key={`${name}-${i}`} className="rounded border border-white/[0.07] bg-white/[0.03] px-1.5 py-0.5 text-[10px] font-mono text-slate-300">
+                {name}
+              </span>
+            ))}
+            {roster.length > 12 && <span className="text-[10px] text-slate-500 px-1">+{roster.length - 12}</span>}
+          </div>
+        </div>
+      )}
 
       {saving ? (
         <form onSubmit={submit} className="flex gap-1.5 animate-fade-up">
@@ -75,13 +108,13 @@ export default function ProfileBar({ profiles, selectedId, onSelect, onSave, onD
             onClick={() => setSaving(true)}
             className="btn btn-ghost flex-1 py-1.5 text-[11px] font-medium"
           >
-            <BookmarkPlus size={12} /> Save current as profile
+            <BookmarkPlus size={12} /> Save form as new profile
           </button>
           <button
             type="button"
             onClick={onDeployAll}
             disabled={!profiles.length || busy}
-            title="Start one bot per saved profile"
+            title="Start every bot in every saved profile"
             className="btn btn-ghost px-2.5 py-1.5 text-[11px]"
           >
             <Play size={11} /> All

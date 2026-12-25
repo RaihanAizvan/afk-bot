@@ -73,7 +73,7 @@ export default function BotForm({ profiles, onProfilesChange }) {
     setConfig({
       host: p.host,
       port: String(p.port || 25565),
-      username: p.username,
+      username: (Array.isArray(p.bots) && p.bots[0]) || p.username,
       count: 1,
       version: p.version || '',
       auth: p.auth || 'offline',
@@ -96,7 +96,7 @@ export default function BotForm({ profiles, onProfilesChange }) {
         name,
         host: value.host,
         port: value.port,
-        username: value.username,
+        bots: [value.username],
         auth: config.auth,
         version: config.version.trim() || undefined,
         viewDistance: value.viewDistance
@@ -128,6 +128,26 @@ export default function BotForm({ profiles, onProfilesChange }) {
       toast('Profile deleted', 'success')
     } catch (e) {
       const msg = errorMessage(e, 'Failed to delete profile')
+      setError(msg)
+      toast(msg, 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const deployProfileRoster = async (id) => {
+    const profile = profiles.find((p) => p.id === id)
+    setError('')
+    setNotice('')
+    setBusy(true)
+    try {
+      const res = await api.startProfile(id)
+      const { started = [], errors = [] } = res.data
+      setNotice(`Started ${started.length} bot(s) from "${profile?.name || 'profile'}".`)
+      if (errors.length) setError(errors.join(' • '))
+      toast(started.length ? `Deploying ${started.length} bot(s) from "${profile?.name || 'profile'}"` : 'No bots started', started.length ? 'success' : 'info')
+    } catch (e) {
+      const msg = errorMessage(e, 'Failed to deploy profile roster')
       setError(msg)
       toast(msg, 'error')
     } finally {
@@ -204,10 +224,12 @@ export default function BotForm({ profiles, onProfilesChange }) {
       <ProfileBar
         profiles={profiles}
         selectedId={selectedProfileId}
+        selectedProfile={profiles.find((p) => p.id === selectedProfileId)}
         onSelect={loadProfile}
         onSave={saveProfile}
         onDelete={deleteProfile}
         onDeployAll={deployAllProfiles}
+        onDeployProfile={deployProfileRoster}
         busy={busy}
       />
 
