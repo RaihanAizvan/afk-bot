@@ -6,7 +6,7 @@ A Minecraft AFK bot manager with a Node.js backend (Express + Socket.IO + minefl
 
 - **Professional dashboard** with sidebar navigation (Overview, Event Stream, Profiles), fleet stat cards, status filters, toast notifications, and responsive layout
 - Start one or more mineflayer bots on a target Minecraft server
-- **Saved profiles** (persisted to `data/profiles.json`) with server address, port, username, version, auth mode, and view distance; quick-load in the configurator or full CRUD + deploy in the Profiles view
+- **Saved profiles with bot rosters** (persisted to `data/profiles.json`): each server profile stores a list of up to 20 bot usernames (paste many or generate `Base_1..Base_10`), and deploys the entire roster in one click. Legacy single-username profiles are migrated automatically.
 - **Bulk controls**: stop all, restart all, and per-bot restart
 - **Command history** (arrow up/down, saved per bot in the browser) and **custom macros** for one-click commands
 - **Rich Minecraft chat rendering**: colors, bold/italic/underline, clickable links/commands, and hover tooltips from chat components (plus legacy `§` formatting)
@@ -79,6 +79,8 @@ Environment variables:
 - `PORT` - backend port (default: `3000`)
 - `MAX_BOTS` - max concurrent bots (default: `10`)
 - `MAX_PROFILES` - max saved profiles (default: `50`)
+- `MAX_BOTS_PER_PROFILE` - max usernames in one profile roster (default: `20`)
+- `BOT_STAGGER_MS` - delay between bot logins when deploying a roster (default: `250`)
 - `RECONNECT_DELAY_MS` - reconnect delay after disconnect (default: `5000`)
 - `LOG_BUFFER_SIZE` - retained log entries per bot and globally (default: `200`)
 
@@ -91,7 +93,8 @@ Frontend (optional):
 ### Bots
 
 - `POST /start` - `{ host, port?, username, version?, auth?, viewDistance? }` or `{ profileId }`
-- `POST /start-profiles` - start one bot per saved profile
+- `POST /start-profiles` - start every bot in every saved profile (or `{ profileId }` for one)
+- `POST /profiles/:id/start` - start all bots in a profile's roster (optional `{ usernames: [...] }` to pick a subset)
 - `POST /stop` - `{ id }`
 - `POST /stop-all` - stop every bot
 - `POST /restart` - `{ id }`
@@ -105,7 +108,7 @@ Frontend (optional):
 ### Profiles
 
 - `GET /profiles` - list saved profiles
-- `POST /profiles` - `{ name, host, port?, username, version?, auth?, viewDistance? }`
+- `POST /profiles` - `{ name, host, port?, bots: [usernames], version?, auth?, viewDistance? }` (legacy `username` still accepted)
 - `PUT /profiles/:id` - update profile fields
 - `DELETE /profiles/:id` - delete profile
 
