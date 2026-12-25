@@ -1,15 +1,15 @@
 import { io } from 'socket.io-client'
 
-const socket = io('https://afk-bot-u105.onrender.com', {
-    autoConnect: false,
-    transports: ['polling','websocket'],
+const url =
+  import.meta.env.VITE_API_URL ||
+  (import.meta.env.DEV ? 'http://localhost:3000' : window.location.origin)
+
+const socket = io(url, {
+  autoConnect: false,
+  transports: ['websocket', 'polling'],
+  reconnection: true,
+  reconnectionAttempts: 10,
+  reconnectionDelay: 1000
 })
-
-
-// const socket = io('http://localhost:3000', {
-//     autoConnect: false,
-//     transports: ['websocket'],
-// })
-
 
 export default socket
