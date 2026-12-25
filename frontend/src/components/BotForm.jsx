@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { Plus, Server, User, Hash, Layers, SlidersHorizontal } from 'lucide-react'
+import { Server, User, Hash, Layers, SlidersHorizontal, Rocket, CheckCircle2, AlertCircle, Minus, Plus } from 'lucide-react'
 import { api, errorMessage } from '../services/api'
 import ProfileBar from './ProfileBar'
+import { useToast } from './Toast'
 
 const USERNAME_RE = /^[a-zA-Z0-9_]+$/
 
@@ -15,6 +16,19 @@ const initialConfig = {
   viewDistance: ''
 }
 
+function Field({ label, icon: Icon, hint, children }) {
+  return (
+    <div className="space-y-1.5">
+      <label className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500 ml-0.5">{label}</label>
+      <div className="relative">
+        {Icon && <Icon size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-600 pointer-events-none" />}
+        {children}
+      </div>
+      {hint && <p className="text-[10px] text-slate-600 ml-0.5">{hint}</p>}
+    </div>
+  )
+}
+
 export default function BotForm({ profiles, onProfilesChange }) {
   const [config, setConfig] = useState(initialConfig)
   const [selectedProfileId, setSelectedProfileId] = useState('')
@@ -23,10 +37,13 @@ export default function BotForm({ profiles, onProfilesChange }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const toast = useToast()
 
   const onChange = (key) => (e) => {
     setConfig((prev) => ({ ...prev, [key]: e.target.value }))
     if (key !== 'count') setSelectedProfileId('')
+    setError('')
+    setNotice('')
   }
 
   const validate = () => {
@@ -87,9 +104,12 @@ export default function BotForm({ profiles, onProfilesChange }) {
       onProfilesChange([...profiles, res.data])
       setSelectedProfileId(res.data.id)
       setNotice(`Saved profile "${res.data.name}".`)
+      toast(`Profile "${res.data.name}" saved`, 'success')
       return true
     } catch (e) {
-      setError(errorMessage(e, 'Failed to save profile'))
+      const msg = errorMessage(e, 'Failed to save profile')
+      setError(msg)
+      toast(msg, 'error')
       return false
     } finally {
       setBusy(false)
@@ -105,8 +125,11 @@ export default function BotForm({ profiles, onProfilesChange }) {
       onProfilesChange(profiles.filter((p) => p.id !== id))
       setSelectedProfileId('')
       setNotice('Profile deleted.')
+      toast('Profile deleted', 'success')
     } catch (e) {
-      setError(errorMessage(e, 'Failed to delete profile'))
+      const msg = errorMessage(e, 'Failed to delete profile')
+      setError(msg)
+      toast(msg, 'error')
     } finally {
       setBusy(false)
     }
@@ -121,8 +144,11 @@ export default function BotForm({ profiles, onProfilesChange }) {
       const { started = [], errors = [] } = res.data
       setNotice(started.length ? `Started ${started.length} profile bot(s).` : 'No bots started from profiles.')
       if (errors.length) setError(errors.join(' • '))
+      toast(started.length ? `Deployed ${started.length} bot(s) from profiles` : 'No bots started', started.length ? 'success' : 'info')
     } catch (e) {
-      setError(errorMessage(e, 'Failed to deploy profiles'))
+      const msg = errorMessage(e, 'Failed to deploy profiles')
+      setError(msg)
+      toast(msg, 'error')
     } finally {
       setBusy(false)
     }
@@ -160,9 +186,14 @@ export default function BotForm({ profiles, onProfilesChange }) {
       }
 
       if (successCount > 0) {
-        setNotice(`Started ${successCount} bot${successCount === 1 ? '' : 's'}${failures.length ? ` (${failures.length} failed)` : ''}.`)
+        const text = `Deployed ${successCount} bot${successCount === 1 ? '' : 's'}${failures.length ? ` (${failures.length} failed)` : ''}`
+        setNotice(text)
+        toast(text, 'success')
       }
-      if (failures.length) setError(failures[0])
+      if (failures.length) {
+        setError(failures[0])
+        toast(failures[0], 'error')
+      }
     } finally {
       setLoading(false)
     }
@@ -181,133 +212,120 @@ export default function BotForm({ profiles, onProfilesChange }) {
       />
 
       <div className="space-y-4">
-        <div className="space-y-2">
-          <label className="text-[11px] uppercase tracking-wider font-bold text-neutral-500 ml-1">Server Address</label>
-          <div className="relative group">
-            <Server className="absolute left-3 top-2.5 text-neutral-600 group-focus-within:text-white transition-colors" size={16} />
+        <Field label="Server Address" icon={Server}>
+          <input
+            className="field py-2.5 pl-9 pr-3 text-[13px]"
+            placeholder="play.example.com"
+            value={config.host}
+            onChange={onChange('host')}
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
+          />
+        </Field>
+
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Port" icon={Hash}>
             <input
-              className="w-full bg-black border border-neutral-800 rounded-md py-2 pl-10 pr-4 text-sm outline-none focus:border-neutral-500 transition-all placeholder:text-neutral-700"
-              placeholder="e.g. play.example.com"
-              value={config.host}
-              onChange={onChange('host')}
+              className="field py-2.5 pl-9 pr-3 text-[13px] font-mono"
+              value={config.port}
+              onChange={onChange('port')}
+              inputMode="numeric"
+            />
+          </Field>
+          <Field label="Username" icon={User}>
+            <input
+              className="field py-2.5 pl-9 pr-3 text-[13px]"
+              placeholder="Bot"
+              value={config.username}
+              onChange={onChange('username')}
+              maxLength={16}
               autoCapitalize="off"
               autoCorrect="off"
               spellCheck={false}
             />
-          </div>
+          </Field>
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
-          <div className="space-y-2">
-            <label className="text-[11px] uppercase tracking-wider font-bold text-neutral-500 ml-1">Port</label>
-            <div className="relative">
-              <Hash className="absolute left-3 top-2.5 text-neutral-600" size={16} />
-              <input
-                className="w-full bg-black border border-neutral-800 rounded-md py-2 pl-10 pr-4 text-sm outline-none focus:border-neutral-500 transition-all"
-                value={config.port}
-                onChange={onChange('port')}
-                inputMode="numeric"
-              />
-            </div>
-          </div>
-          <div className="space-y-2">
-            <label className="text-[11px] uppercase tracking-wider font-bold text-neutral-500 ml-1">Username</label>
-            <div className="relative">
-              <User className="absolute left-3 top-2.5 text-neutral-600" size={16} />
-              <input
-                className="w-full bg-black border border-neutral-800 rounded-md py-2 pl-10 pr-4 text-sm outline-none focus:border-neutral-500 transition-all"
-                placeholder="Bot"
-                value={config.username}
-                onChange={onChange('username')}
-                maxLength={16}
-                autoCapitalize="off"
-                autoCorrect="off"
-                spellCheck={false}
-              />
-            </div>
-          </div>
-        </div>
-
-        <div className="space-y-2">
-          <label className="text-[11px] uppercase tracking-wider font-bold text-neutral-500 ml-1">Instance Count</label>
-          <div className="relative">
-            <Layers className="absolute left-3 top-2.5 text-neutral-600" size={16} />
+        <Field label="Instance Count" icon={Layers} hint="Names are suffixed automatically when count > 1.">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setConfig((p) => ({ ...p, count: Math.max(1, (Number(p.count) || 1) - 1) }))}
+              className="btn btn-ghost w-9 h-9 shrink-0"
+              aria-label="Decrease count"
+            >
+              <Minus size={13} />
+            </button>
             <input
               type="number"
-              className="w-full bg-black border border-neutral-800 rounded-md py-2 pl-10 pr-4 text-sm outline-none focus:border-neutral-500 transition-all"
+              className="field py-2 text-center text-[13px] font-mono"
               value={config.count}
               min="1"
               max="10"
               onChange={onChange('count')}
             />
+            <button
+              type="button"
+              onClick={() => setConfig((p) => ({ ...p, count: Math.min(10, (Number(p.count) || 1) + 1) }))}
+              className="btn btn-ghost w-9 h-9 shrink-0"
+              aria-label="Increase count"
+            >
+              <Plus size={13} />
+            </button>
           </div>
-          <p className="text-[10px] text-neutral-600 ml-1">Names are suffixed when count &gt; 1.</p>
+        </Field>
+
+        <div>
+          <button
+            type="button"
+            onClick={() => setShowAdvanced((v) => !v)}
+            className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 hover:text-slate-200 transition-colors"
+          >
+            <SlidersHorizontal size={12} className="text-accent-400/80" /> Advanced options
+            <span className={`transition-transform ${showAdvanced ? 'rotate-180' : ''}`}>▾</span>
+          </button>
+
+          {showAdvanced && (
+            <div className="grid grid-cols-3 gap-3 mt-3 p-3 panel-inset animate-fade-up">
+              <Field label="Version">
+                <input value={config.version} onChange={onChange('version')} placeholder="auto" maxLength={32} className="field px-2.5 py-1.5 text-[11px] font-mono" />
+              </Field>
+              <Field label="Auth">
+                <select value={config.auth} onChange={onChange('auth')} className="field px-2 py-1.5 text-[11px]">
+                  <option value="offline">Offline</option>
+                  <option value="microsoft">Microsoft</option>
+                </select>
+              </Field>
+              <Field label="View dist.">
+                <input value={config.viewDistance} onChange={onChange('viewDistance')} placeholder="auto" inputMode="numeric" className="field px-2.5 py-1.5 text-[11px] font-mono" />
+              </Field>
+            </div>
+          )}
         </div>
-
-        <button
-          type="button"
-          onClick={() => setShowAdvanced((v) => !v)}
-          className="inline-flex items-center gap-1.5 text-[11px] text-neutral-400 hover:text-white"
-        >
-          <SlidersHorizontal size={12} /> Advanced options {showAdvanced ? '▴' : '▾'}
-        </button>
-
-        {showAdvanced && (
-          <div className="grid grid-cols-3 gap-3 border border-neutral-800 rounded-md p-3 bg-black/40">
-            <div className="space-y-1">
-              <label className="text-[10px] uppercase tracking-wider text-neutral-500">Version</label>
-              <input
-                value={config.version}
-                onChange={onChange('version')}
-                placeholder="auto"
-                maxLength={32}
-                className="w-full bg-black border border-neutral-800 rounded px-2 py-1.5 text-xs outline-none focus:border-neutral-500"
-              />
-            </div>
-            <div className="space-y-1">
-              <label className="text-[10px] uppercase tracking-wider text-neutral-500">Auth</label>
-              <select
-                value={config.auth}
-                onChange={onChange('auth')}
-                className="w-full bg-black border border-neutral-800 rounded px-2 py-1.5 text-xs text-neutral-200 outline-none focus:border-neutral-500"
-              >
-                <option value="offline">Offline</option>
-                <option value="microsoft">Microsoft</option>
-              </select>
-            </div>
-            <div className="space-y-1">
-              <label className="text-[10px] uppercase tracking-wider text-neutral-500">View dist.</label>
-              <input
-                value={config.viewDistance}
-                onChange={onChange('viewDistance')}
-                placeholder="auto"
-                inputMode="numeric"
-                className="w-full bg-black border border-neutral-800 rounded px-2 py-1.5 text-xs outline-none focus:border-neutral-500"
-              />
-            </div>
-          </div>
-        )}
       </div>
 
-      {error && <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-md px-3 py-2">{error}</p>}
-      {notice && !error && <p className="text-xs text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 rounded-md px-3 py-2">{notice}</p>}
+      {error && (
+        <p className="flex items-start gap-2 text-[11px] text-rose-300 bg-rose-500/10 border border-rose-500/20 rounded-lg px-3 py-2.5">
+          <AlertCircle size={13} className="mt-0.5 shrink-0" /> {error}
+        </p>
+      )}
+      {notice && !error && (
+        <p className="flex items-start gap-2 text-[11px] text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 rounded-lg px-3 py-2.5">
+          <CheckCircle2 size={13} className="mt-0.5 shrink-0" /> {notice}
+        </p>
+      )}
 
-      <div className="pt-2 border-t border-neutral-800">
+      <div className="pt-1">
         <button
           onClick={startDeployment}
           disabled={loading || busy}
-          className="w-full bg-white text-black font-bold py-2.5 rounded-md text-xs uppercase tracking-widest hover:bg-neutral-200 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2"
+          className="btn btn-primary w-full py-3 text-xs uppercase tracking-[0.16em]"
         >
-          {loading ? (
-            <div className="w-4 h-4 border-2 border-black/20 border-t-black rounded-full animate-spin" />
-          ) : (
-            <>
-              <Plus size={14} strokeWidth={3} />
-              Deploy
-            </>
-          )}
+          {loading ? <span className="spinner" /> : <Rocket size={14} />}
+          {loading ? 'Deploying...' : 'Deploy Bot Cluster'}
         </button>
-        <p className="text-[10px] text-neutral-600 text-center mt-3">
+        <p className="text-[10px] text-slate-600 text-center mt-3">
           Offline-mode by default. Use only on servers where you have permission.
         </p>
       </div>
