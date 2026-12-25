@@ -5,6 +5,7 @@ const http = require('http')
 const path = require('path')
 const fs = require('fs')
 const { Server } = require('socket.io')
+const { uid, safeBotId, validateConfig, validateProfile, normalizeProfile } = require('./lib/validate')
 
 const app = express()
 const server = http.createServer(app)
@@ -23,6 +24,8 @@ app.use(express.json({ limit: '64kb' }))
 const PORT = Number(process.env.PORT || 3000)
 const MAX_BOTS = Number(process.env.MAX_BOTS || 10)
 const MAX_PROFILES = Number(process.env.MAX_PROFILES || 50)
+const MAX_BOTS_PER_PROFILE = Number(process.env.MAX_BOTS_PER_PROFILE || 20)
+const BOT_STAGGER_MS = Number(process.env.BOT_STAGGER_MS || 250)
 const RECONNECT_DELAY_MS = Number(process.env.RECONNECT_DELAY_MS || 5000)
 const LOG_BUFFER_SIZE = Number(process.env.LOG_BUFFER_SIZE || 200)
 const DATA_DIR = path.join(__dirname, 'data')
@@ -39,7 +42,10 @@ function loadProfiles() {
   try {
     if (!fs.existsSync(PROFILES_FILE)) return []
     const data = JSON.parse(fs.readFileSync(PROFILES_FILE, 'utf8'))
-    return Array.isArray(data.profiles) ? data.profiles.slice(0, MAX_PROFILES) : []
+    if (!Array.isArray(data.profiles)) return []
+    return data.profiles.slice(0, MAX_PROFILES)
+      .map((p) => normalizeProfile(p, MAX_BOTS_PER_PROFILE))
+      .filter(Boolean)
   } catch (err) {
     console.error(`Failed to load profiles: ${err.message}`)
     return []
@@ -56,70 +62,6 @@ function saveProfiles() {
     console.error(`Failed to save profiles: ${err.message}`)
     throw err
   }
-}
-
-function uid(prefix) {
-  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`
-}
-
-function safeBotId(username) {
-  const base = String(username || 'bot')
-    .toLowerCase()
-    .replace(/[^a-z0-9_-]/g, '_')
-    .slice(0, 16) || 'bot'
-  return `${base}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`
-}
-
-const ALLOWED_AUTH = new Set(['offline', 'microsoft'])
-
-function validateConfig(body) {
-  const host = String(body?.host || '').trim()
-  const username = String(body?.username || '').trim()
-  const port = body?.port === undefined || body?.port === '' ? 25565 : Number(body.port)
-  const version = body?.version ? String(body.version).trim() : ''
-  const auth = body?.auth ? String(body.auth).trim() : 'offline'
-  const viewDistance = body?.viewDistance === undefined || body?.viewDistance === ''
-    ? undefined
-    : Number(body.viewDistance)
-
-  if (!host) return { error: 'Host is required' }
-  if (host.length > 253) return { error: 'Host is too long' }
-  if (!username) return { error: 'Username is required' }
-  if (!/^[a-zA-Z0-9_]+$/.test(username)) return { error: 'Username may only contain letters, numbers, and underscores' }
-  if (username.length < 3 || username.length > 16) return { error: 'Username must be 3-16 characters' }
-  if (!Number.isInteger(port) || port < 1 || port > 65535) return { error: 'Port must be a number between 1 and 65535' }
-  if (version.length > 32) return { error: 'Version is too long' }
-  if (!ALLOWED_AUTH.has(auth)) return { error: 'Auth must be offline or microsoft' }
-  if (viewDistance !== undefined && (!Number.isInteger(viewDistance) || viewDistance < 2 || viewDistance > 32)) {
-    return { error: 'View distance must be between 2 and 32' }
-  }
-
-  return {
-    value: {
-      host,
-      username,
-      port,
-      version: version || undefined,
-      auth,
-      viewDistance: viewDistance || undefined
-    }
-  }
-}
-
-function validateProfile(body, existing) {
-  const name = String(body?.name ?? existing?.name ?? '').trim()
-  if (!name) return { error: 'Profile name is required' }
-  if (name.length > 40) return { error: 'Profile name must be 40 characters or fewer' }
-  const { error, value } = validateConfig({
-    host: body?.host ?? existing?.host,
-    username: body?.username ?? existing?.username,
-    port: body?.port ?? existing?.port,
-    version: body?.version ?? existing?.version,
-    auth: body?.auth ?? existing?.auth,
-    viewDistance: body?.viewDistance ?? existing?.viewDistance
-  })
-  if (error) return { error }
-  return { value: { name, ...value } }
 }
 
 const { parseMsg } = require('./lib/chat')
@@ -361,7 +303,8 @@ function startFromConfig(body, id = undefined) {
   if (body?.profileId) {
     const profile = profiles.find((p) => p.id === body.profileId)
     if (!profile) return { status: 404, body: { error: 'Profile not found' } }
-    config = profile
+    const chosen = body.username || profile.username || profile.bots?.[0]
+    config = { ...profile, username: chosen, profileId: undefined }
   }
 
   const { error, value } = validateConfig(config)
@@ -372,23 +315,56 @@ function startFromConfig(body, id = undefined) {
   return { status: 201, body: { msg: 'Bot starting...', id: botId } }
 }
 
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+// Deploy every username in a profile's roster, staggered to avoid login floods.
+async function deployProfile(profile, onlyUsernames = undefined) {
+  const started = []
+  const errors = []
+  const roster = (onlyUsernames || profile.bots || [profile.username]).filter(Boolean)
+
+  for (const username of roster) {
+    if (Object.keys(bots).length >= MAX_BOTS) {
+      errors.push(`Bot limit reached (${MAX_BOTS})`)
+      break
+    }
+    const result = startFromConfig({ ...profile, username })
+    if (result.status === 201) started.push({ id: result.body.id, username })
+    else errors.push(`${username}: ${result.body.error}`)
+    if (BOT_STAGGER_MS > 0) await sleep(BOT_STAGGER_MS)
+  }
+  return { started, errors }
+}
+
 // ---- ROUTES ----
 app.post('/start', (req, res) => {
   const result = startFromConfig(req.body || {})
   res.status(result.status).json(result.body)
 })
 
-app.post('/start-profiles', (req, res) => {
+app.post('/profiles/:id/start', async (req, res) => {
+  const profile = profiles.find((p) => p.id === req.params.id)
+  if (!profile) return res.status(404).json({ error: 'Profile not found' })
+
+  const only = Array.isArray(req.body?.usernames) && req.body.usernames.length
+    ? req.body.usernames.map((u) => String(u).trim()).filter(Boolean)
+    : undefined
+  const { started, errors } = await deployProfile(profile, only)
+  res.json({ msg: `Started ${started.length} bot(s) from "${profile.name}"`, started, errors })
+})
+
+app.post('/start-profiles', async (req, res) => {
+  const targets = req.body?.profileId
+    ? profiles.filter((p) => p.id === req.body.profileId)
+    : profiles
   const started = []
   const errors = []
-  for (const profile of profiles) {
-    if (Object.keys(bots).length >= MAX_BOTS) {
-      errors.push(`Bot limit reached (${MAX_BOTS})`)
-      break
-    }
-    const result = startFromConfig(profile)
-    if (result.status === 201) started.push(result.body.id)
-    else errors.push(`${profile.name}: ${result.body.error}`)
+  for (const profile of targets) {
+    if (!req.body?.profileId && !profile) continue
+    const result = await deployProfile(profile)
+    started.push(...result.started.map((s) => ({ ...s, profile: profile.name })))
+    errors.push(...result.errors.map((e) => `${profile.name}: ${e}`))
+    if (Object.keys(bots).length >= MAX_BOTS) break
   }
   res.json({ msg: `Started ${started.length} profile bot(s)`, started, errors })
 })
@@ -467,7 +443,7 @@ app.post('/profiles', (req, res) => {
   if (profiles.length >= MAX_PROFILES) {
     return res.status(429).json({ error: `Profile limit reached (${MAX_PROFILES})` })
   }
-  const { error, value } = validateProfile(req.body || {})
+  const { error, value } = validateProfile(req.body || {}, undefined, MAX_BOTS_PER_PROFILE)
   if (error) return res.status(400).json({ error })
 
   const profile = { id: uid('profile'), ...value }
@@ -480,7 +456,7 @@ app.put('/profiles/:id', (req, res) => {
   const index = profiles.findIndex((p) => p.id === req.params.id)
   if (index === -1) return res.status(404).json({ error: 'Profile not found' })
 
-  const { error, value } = validateProfile(req.body || {}, profiles[index])
+  const { error, value } = validateProfile(req.body || {}, profiles[index], MAX_BOTS_PER_PROFILE)
   if (error) return res.status(400).json({ error })
 
   profiles[index] = { ...profiles[index], ...value }
@@ -501,6 +477,7 @@ app.get('/health', (req, res) => {
     ok: true,
     bots: Object.keys(bots).length,
     maxBots: MAX_BOTS,
+    maxBotsPerProfile: MAX_BOTS_PER_PROFILE,
     profiles: profiles.length,
     uptime: process.uptime()
   })
