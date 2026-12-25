@@ -1,37 +1,134 @@
-/* Minimal base styles. The UI uses Tailwind utility classes via CDN in index.html. */
+/* afk-bot console design tokens & base styles */
 :root {
   color-scheme: dark;
+  --canvas: #07090f;
+  --surface: #0d111b;
+  --elevated: #121827;
+  --hairline: #1e2638;
+  --text: #e6ecf8;
+  --muted: #7d8aa5;
+  --accent: #3b76f6;
+  --emerald: #10b981;
+  --amber: #f59e0b;
+  --rose: #f43f5e;
 }
 
-html, body, #root {
-  min-height: 100%;
-}
+html, body, #root { min-height: 100%; }
 
 body {
   margin: 0;
-  background: #000;
-  color: #fff;
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+  background: var(--canvas);
+  color: var(--text);
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-* {
-  box-sizing: border-box;
+* { box-sizing: border-box; }
+
+::selection { background: rgba(59, 118, 246, 0.35); color: #fff; }
+
+/* Reusable surface primitives */
+.panel {
+  background: linear-gradient(180deg, rgba(18, 24, 39, 0.85), rgba(13, 17, 27, 0.92));
+  border: 1px solid var(--hairline);
+  border-radius: 14px;
+  box-shadow: 0 1px 0 0 rgba(255, 255, 255, 0.03) inset, 0 16px 40px -20px rgba(0, 0, 0, 0.8);
 }
 
-/* Scrollbar styling for log panes */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+.panel-inset {
+  background: rgba(5, 8, 14, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.055);
+  border-radius: 10px;
 }
-::-webkit-scrollbar-track {
-  background: #0a0a0a;
+
+.field {
+  width: 100%;
+  background: #080c14;
+  border: 1px solid #222c40;
+  border-radius: 9px;
+  color: var(--text);
+  outline: none;
+  transition: border-color 150ms ease, box-shadow 150ms ease, background 150ms ease;
 }
-::-webkit-scrollbar-thumb {
-  background: #2a2a2a;
-  border-radius: 8px;
+.field::placeholder { color: #4b5872; }
+.field:focus {
+  border-color: rgba(59, 118, 246, 0.75);
+  box-shadow: 0 0 0 3px rgba(59, 118, 246, 0.14);
+  background: #0a101c;
 }
-::-webkit-scrollbar-thumb:hover {
-  background: #3a3a3a;
+.field:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  border-radius: 9px;
+  font-weight: 600;
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease, transform 100ms ease, box-shadow 150ms ease;
+  cursor: pointer;
+  white-space: nowrap;
 }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn-primary {
+  background: linear-gradient(180deg, #4b85ff, #2f66e8);
+  color: #fff;
+  border: 1px solid #5f94ff;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.18) inset, 0 8px 20px -10px rgba(59, 118, 246, 0.9);
+}
+.btn-primary:hover:not(:disabled) { background: linear-gradient(180deg, #5d93ff, #3b75f5); }
+.btn-ghost {
+  background: rgba(255, 255, 255, 0.02);
+  color: #a9b6cf;
+  border: 1px solid #222c40;
+}
+.btn-ghost:hover:not(:disabled) { background: rgba(255, 255, 255, 0.06); color: #fff; border-color: #33415c; }
+.btn-danger {
+  background: rgba(244, 63, 94, 0.1);
+  color: #fda4af;
+  border: 1px solid rgba(244, 63, 94, 0.28);
+}
+.btn-danger:hover:not(:disabled) { background: rgba(244, 63, 94, 0.18); color: #ffe4e6; }
+
+/* Ambient grid backdrop */
+.ambient-grid {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.022) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.022) 1px, transparent 1px);
+  background-size: 32px 32px;
+  mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, #000, transparent);
+}
+
+/* Animations */
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes toast-in {
+  from { opacity: 0; transform: translateX(16px) scale(0.97); }
+  to { opacity: 1; transform: translateX(0) scale(1); }
+}
+@keyframes status-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55); }
+  50% { box-shadow: 0 0 0 5px rgba(16, 185, 129, 0); }
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.animate-fade-up { animation: fade-up 260ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.animate-toast-in { animation: toast-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.status-pulse { animation: status-pulse 2.2s infinite; }
+.spinner {
+  width: 1rem; height: 1rem;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  border-top-color: currentColor;
+  border-radius: 9999px;
+  animation: spin 700ms linear infinite;
+}
+
+/* Scrollbars */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #222c40; border-radius: 8px; }
+::-webkit-scrollbar-thumb:hover { background: #33415c; }
