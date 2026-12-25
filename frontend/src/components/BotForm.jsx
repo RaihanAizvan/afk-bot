@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Server, User, Hash, Layers, SlidersHorizontal, Rocket, CheckCircle2, AlertCircle, Minus, Plus } from 'lucide-react'
 import { api, errorMessage } from '../services/api'
 import ProfileBar from './ProfileBar'
-import { useToast } from './Toast'
+import { useToast } from './toastContext'
 
 const USERNAME_RE = /^[a-zA-Z0-9_]+$/
 

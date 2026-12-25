@@ -4,7 +4,7 @@ import { api, errorMessage } from '../services/api'
 import socket from '../services/socket'
 import LogLine from './LogLine'
 import MacroBar from './MacroBar'
-import { useToast } from './Toast'
+import { useToast } from './toastContext'
 
 const STATUS = {
   online: { label: 'Online', dot: 'bg-emerald-400 status-pulse', pill: 'text-emerald-300 bg-emerald-500/10 border-emerald-500/25' },
@@ -36,7 +36,7 @@ function VitalBar({ icon: Icon, value, max, color, label }) {
   const pct = Math.max(0, Math.min(100, ((value ?? max) / max) * 100))
   return (
     <div className="flex items-center gap-2 min-w-0">
-      <Icon size={13} className={`${color} shrink-0`} />
+      {Icon && <Icon size={13} className={`${color} shrink-0`} />}
       <div className="flex-1 min-w-0">
         <div className="flex items-center justify-between text-[10px] mb-1">
           <span className="text-slate-500 uppercase tracking-wider font-semibold">{label}</span>

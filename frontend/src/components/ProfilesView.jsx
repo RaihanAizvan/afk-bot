@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Bookmark, Plus, Pencil, Trash2, Play, Server, User, Hash, Layers, AlertTriangle } from 'lucide-react'
 import { api, errorMessage } from '../services/api'
 import Modal from './Modal'
-import { useToast } from './Toast'
+import { useToast } from './toastContext'
 
 const blank = { name: '', host: '', port: '25565', username: 'Bot', version: '', auth: 'offline', viewDistance: '' }
 
