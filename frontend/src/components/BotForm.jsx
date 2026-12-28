@@ -1,20 +1,21 @@
 import { useState } from 'react'
-import { Server, User, Hash, Layers, SlidersHorizontal, Rocket, CheckCircle2, AlertCircle, Minus, Plus } from 'lucide-react'
+import { Server, Hash, SlidersHorizontal, Rocket, CheckCircle2, AlertCircle } from 'lucide-react'
 import { api, errorMessage } from '../services/api'
+import BotRosterEditor from './BotRosterEditor'
 import ProfileBar from './ProfileBar'
 import { useToast } from './toastContext'
-
-const USERNAME_RE = /^[a-zA-Z0-9_]+$/
+import { validateRoster } from '../utils/roster'
 
 const initialConfig = {
   host: '',
   port: '25565',
-  username: 'Bot',
-  count: 1,
+  bots: ['Bot'],
   version: '',
   auth: 'offline',
   viewDistance: ''
 }
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 function Field({ label, icon: Icon, hint, children }) {
   return (
@@ -41,27 +42,32 @@ export default function BotForm({ profiles, onProfilesChange }) {
 
   const onChange = (key) => (e) => {
     setConfig((prev) => ({ ...prev, [key]: e.target.value }))
-    if (key !== 'count') setSelectedProfileId('')
+    setSelectedProfileId('')
+    setError('')
+    setNotice('')
+  }
+
+  const onRosterChange = (bots) => {
+    setConfig((prev) => ({ ...prev, bots }))
+    setSelectedProfileId('')
     setError('')
     setNotice('')
   }
 
   const validate = () => {
     const host = config.host.trim()
-    const username = config.username.trim()
     const port = Number(config.port)
     const viewDistance = config.viewDistance === '' ? undefined : Number(config.viewDistance)
 
     if (!host) return { error: 'Server address is required.' }
     if (host.length > 253) return { error: 'Server address is too long.' }
-    if (!username) return { error: 'Username is required.' }
-    if (!USERNAME_RE.test(username)) return { error: 'Username may only contain letters, numbers, and underscores.' }
-    if (username.length < 3 || username.length > 16) return { error: 'Username must be 3-16 characters.' }
     if (!Number.isInteger(port) || port < 1 || port > 65535) return { error: 'Port must be between 1 and 65535.' }
     if (viewDistance !== undefined && (!Number.isInteger(viewDistance) || viewDistance < 2 || viewDistance > 32)) {
       return { error: 'View distance must be between 2 and 32.' }
     }
-    return { value: { host, port, username, viewDistance } }
+    const roster = validateRoster(config.bots)
+    if (roster.error) return { error: roster.error }
+    return { value: { host, port, bots: roster.names, viewDistance } }
   }
 
   const loadProfile = (id) => {
@@ -73,8 +79,7 @@ export default function BotForm({ profiles, onProfilesChange }) {
     setConfig({
       host: p.host,
       port: String(p.port || 25565),
-      username: (Array.isArray(p.bots) && p.bots[0]) || p.username,
-      count: 1,
+      bots: Array.isArray(p.bots) && p.bots.length ? [...p.bots] : [p.username],
       version: p.version || '',
       auth: p.auth || 'offline',
       viewDistance: p.viewDistance ? String(p.viewDistance) : ''
@@ -96,14 +101,14 @@ export default function BotForm({ profiles, onProfilesChange }) {
         name,
         host: value.host,
         port: value.port,
-        bots: [value.username],
+        bots: value.bots,
         auth: config.auth,
         version: config.version.trim() || undefined,
         viewDistance: value.viewDistance
       })
       onProfilesChange([...profiles, res.data])
       setSelectedProfileId(res.data.id)
-      setNotice(`Saved profile "${res.data.name}".`)
+      setNotice(`Saved profile "${res.data.name}" with ${value.bots.length} bot(s).`)
       toast(`Profile "${res.data.name}" saved`, 'success')
       return true
     } catch (e) {
@@ -180,33 +185,31 @@ export default function BotForm({ profiles, onProfilesChange }) {
     const { error: err, value } = validate()
     if (err) return setError(err)
 
-    const count = Math.max(1, Math.min(10, Number(config.count) || 1))
     setLoading(true)
     const failures = []
     let successCount = 0
 
     try {
-      for (let i = 0; i < count; i++) {
-        const suffix = count > 1 ? `_${i + 1}` : ''
-        const base = value.username.slice(0, Math.max(3, 16 - suffix.length))
-        const finalName = `${base}${suffix}`
+      for (let i = 0; i < value.bots.length; i++) {
+        const name = value.bots[i]
         try {
           await api.start({
             host: value.host,
             port: value.port,
-            username: finalName,
+            username: name,
             auth: config.auth,
             version: config.version.trim() || undefined,
             viewDistance: value.viewDistance
           })
           successCount += 1
         } catch (e) {
-          failures.push(errorMessage(e, `Failed to start ${finalName}`))
+          failures.push(errorMessage(e, `Failed to start ${name}`))
         }
+        if (i < value.bots.length - 1) await sleep(200)
       }
 
       if (successCount > 0) {
-        const text = `Deployed ${successCount} bot${successCount === 1 ? '' : 's'}${failures.length ? ` (${failures.length} failed)` : ''}`
+        const text = `Deployed ${successCount} named bot${successCount === 1 ? '' : 's'}${failures.length ? ` (${failures.length} failed)` : ''}`
         setNotice(text)
         toast(text, 'success')
       }
@@ -246,57 +249,16 @@ export default function BotForm({ profiles, onProfilesChange }) {
           />
         </Field>
 
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Port" icon={Hash}>
-            <input
-              className="field py-2.5 pl-9 pr-3 text-[13px] font-mono"
-              value={config.port}
-              onChange={onChange('port')}
-              inputMode="numeric"
-            />
-          </Field>
-          <Field label="Username" icon={User}>
-            <input
-              className="field py-2.5 pl-9 pr-3 text-[13px]"
-              placeholder="Bot"
-              value={config.username}
-              onChange={onChange('username')}
-              maxLength={16}
-              autoCapitalize="off"
-              autoCorrect="off"
-              spellCheck={false}
-            />
-          </Field>
-        </div>
-
-        <Field label="Instance Count" icon={Layers} hint="Names are suffixed automatically when count > 1.">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setConfig((p) => ({ ...p, count: Math.max(1, (Number(p.count) || 1) - 1) }))}
-              className="btn btn-ghost w-9 h-9 shrink-0"
-              aria-label="Decrease count"
-            >
-              <Minus size={13} />
-            </button>
-            <input
-              type="number"
-              className="field py-2 text-center text-[13px] font-mono"
-              value={config.count}
-              min="1"
-              max="10"
-              onChange={onChange('count')}
-            />
-            <button
-              type="button"
-              onClick={() => setConfig((p) => ({ ...p, count: Math.min(10, (Number(p.count) || 1) + 1) }))}
-              className="btn btn-ghost w-9 h-9 shrink-0"
-              aria-label="Increase count"
-            >
-              <Plus size={13} />
-            </button>
-          </div>
+        <Field label="Port" icon={Hash}>
+          <input
+            className="field py-2.5 pl-9 pr-3 text-[13px] font-mono"
+            value={config.port}
+            onChange={onChange('port')}
+            inputMode="numeric"
+          />
         </Field>
+
+        <BotRosterEditor bots={config.bots} onChange={onRosterChange} />
 
         <div>
           <button
@@ -345,7 +307,7 @@ export default function BotForm({ profiles, onProfilesChange }) {
           className="btn btn-primary w-full py-3 text-xs uppercase tracking-[0.16em]"
         >
           {loading ? <span className="spinner" /> : <Rocket size={14} />}
-          {loading ? 'Deploying...' : 'Deploy Bot Cluster'}
+          {loading ? 'Deploying...' : `Deploy ${config.bots.length} Bot${config.bots.length === 1 ? '' : 's'}`}
         </button>
         <p className="text-[10px] text-slate-600 text-center mt-3">
           Offline-mode by default. Use only on servers where you have permission.
