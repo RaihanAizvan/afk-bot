@@ -4,6 +4,7 @@ import { api, errorMessage } from '../services/api'
 import Modal from './Modal'
 import BotRosterEditor from './BotRosterEditor'
 import { useToast } from './toastContext'
+import { validateRoster } from '../utils/roster'
 
 const blank = { name: '', host: '', port: '25565', bots: [], version: '', auth: 'offline', viewDistance: '' }
 
@@ -26,13 +27,14 @@ function ProfileEditor({ open, profile, onClose, onSaved }) {
   const save = async (e) => {
     e.preventDefault()
     setError('')
-    if (!form.bots.length) return setError('Add at least one bot username.')
+    const roster = validateRoster(form.bots)
+    if (roster.error) return setError(roster.error)
     setSaving(true)
     const payload = {
       name: form.name.trim(),
       host: form.host.trim(),
       port: Number(form.port),
-      bots: form.bots,
+      bots: roster.names,
       version: form.version.trim() || undefined,
       auth: form.auth,
       viewDistance: form.viewDistance === '' ? undefined : Number(form.viewDistance)
@@ -58,7 +60,7 @@ function ProfileEditor({ open, profile, onClose, onSaved }) {
       open={open}
       onClose={onClose}
       title={profile ? 'Edit profile' : 'New profile'}
-      subtitle="One server config, many bot usernames — deploy the whole roster in one click."
+      subtitle="Click Add Bot for each instance, give it a custom name, and deploy the whole cluster in one click."
       maxWidth="max-w-2xl"
     >
       <form onSubmit={save} className="space-y-4">
@@ -190,7 +192,7 @@ export default function ProfilesView({ profiles, onProfilesChange }) {
         <div>
           <h2 className="text-2xl font-bold tracking-tight text-white">Saved Profiles</h2>
           <p className="text-sm text-slate-500 mt-1">
-            {profiles.length} server{profiles.length === 1 ? '' : 's'} · {totalBots} configured bot usernames. Deploy a whole roster with one click.
+            {profiles.length} server{profiles.length === 1 ? '' : 's'} · {totalBots} custom-named bot instances. Deploy a whole cluster with one click.
           </p>
         </div>
         <div className="flex gap-2">
@@ -209,7 +211,7 @@ export default function ProfilesView({ profiles, onProfilesChange }) {
             <Bookmark size={24} className="text-accent-400" />
           </div>
           <p className="text-sm font-semibold text-white">No profiles yet</p>
-          <p className="text-xs text-slate-500 mt-1 max-w-sm">Save a server with 10 different bot usernames and deploy them all in a single click.</p>
+          <p className="text-xs text-slate-500 mt-1 max-w-sm">Save a server with 10 custom-named bot instances and deploy them all in a single click.</p>
           <button onClick={openCreate} className="btn btn-primary px-4 py-2 text-xs mt-5">
             <Plus size={13} /> Create your first profile
           </button>

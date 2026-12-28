@@ -6,7 +6,7 @@ A Minecraft AFK bot manager with a Node.js backend (Express + Socket.IO + minefl
 
 - **Professional dashboard** with sidebar navigation (Overview, Event Stream, Profiles), fleet stat cards, status filters, toast notifications, and responsive layout
 - Start one or more mineflayer bots on a target Minecraft server
-- **Saved profiles with bot rosters** (persisted to `data/profiles.json`): each server profile stores a list of up to 20 bot usernames (paste many or generate `Base_1..Base_10`), and deploys the entire roster in one click. Legacy single-username profiles are migrated automatically.
+- **Custom-named bot clusters & saved profiles** (persisted to `data/profiles.json`): click **Add Bot** to create each instance and give it its own custom name, then deploy the whole cluster in one click. Also supports bulk paste / `Base_1..Base_10` generation with editable rows (up to 20 per profile). Legacy single-username profiles are migrated automatically.
 - **Bulk controls**: stop all, restart all, and per-bot restart
 - **Command history** (arrow up/down, saved per bot in the browser) and **custom macros** for one-click commands
 - **Rich Minecraft chat rendering**: colors, bold/italic/underline, clickable links/commands, and hover tooltips from chat components (plus legacy `§` formatting)
