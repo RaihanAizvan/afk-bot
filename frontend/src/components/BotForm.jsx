@@ -1,119 +1,318 @@
-import { useState } from 'react';
-import { Plus, Server, User, Hash, Layers } from 'lucide-react';
-import API from '../services/api';
+import { useState } from 'react'
+import { Server, Hash, SlidersHorizontal, Rocket, CheckCircle2, AlertCircle } from 'lucide-react'
+import { api, errorMessage } from '../services/api'
+import BotRosterEditor from './BotRosterEditor'
+import ProfileBar from './ProfileBar'
+import { useToast } from './toastContext'
+import { validateRoster } from '../utils/roster'
 
-export default function BotForm() {
-  const [config, setConfig] = useState({
-    host: '',
-    port: '25565',
-    username: 'Bot',
-    count: 1
-  });
+const initialConfig = {
+  host: '',
+  port: '25565',
+  bots: ['Bot'],
+  version: '',
+  auth: 'offline',
+  viewDistance: ''
+}
 
-  const [loading, setLoading] = useState(false);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+function Field({ label, icon: Icon, hint, children }) {
+  return (
+    <div className="space-y-1.5">
+      <label className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500 ml-0.5">{label}</label>
+      <div className="relative">
+        {Icon && <Icon size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-600 pointer-events-none" />}
+        {children}
+      </div>
+      {hint && <p className="text-[10px] text-slate-600 ml-0.5">{hint}</p>}
+    </div>
+  )
+}
+
+export default function BotForm({ profiles, onProfilesChange }) {
+  const [config, setConfig] = useState(initialConfig)
+  const [selectedProfileId, setSelectedProfileId] = useState('')
+  const [showAdvanced, setShowAdvanced] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const toast = useToast()
+
+  const onChange = (key) => (e) => {
+    setConfig((prev) => ({ ...prev, [key]: e.target.value }))
+    setSelectedProfileId('')
+    setError('')
+    setNotice('')
+  }
+
+  const onRosterChange = (bots) => {
+    setConfig((prev) => ({ ...prev, bots }))
+    setSelectedProfileId('')
+    setError('')
+    setNotice('')
+  }
+
+  const validate = () => {
+    const host = config.host.trim()
+    const port = Number(config.port)
+    const viewDistance = config.viewDistance === '' ? undefined : Number(config.viewDistance)
+
+    if (!host) return { error: 'Server address is required.' }
+    if (host.length > 253) return { error: 'Server address is too long.' }
+    if (!Number.isInteger(port) || port < 1 || port > 65535) return { error: 'Port must be between 1 and 65535.' }
+    if (viewDistance !== undefined && (!Number.isInteger(viewDistance) || viewDistance < 2 || viewDistance > 32)) {
+      return { error: 'View distance must be between 2 and 32.' }
+    }
+    const roster = validateRoster(config.bots)
+    if (roster.error) return { error: roster.error }
+    return { value: { host, port, bots: roster.names, viewDistance } }
+  }
+
+  const loadProfile = (id) => {
+    setSelectedProfileId(id)
+    setError('')
+    setNotice('')
+    const p = profiles.find((item) => item.id === id)
+    if (!p) return
+    setConfig({
+      host: p.host,
+      port: String(p.port || 25565),
+      bots: Array.isArray(p.bots) && p.bots.length ? [...p.bots] : [p.username],
+      version: p.version || '',
+      auth: p.auth || 'offline',
+      viewDistance: p.viewDistance ? String(p.viewDistance) : ''
+    })
+    setNotice(`Loaded profile "${p.name}".`)
+  }
+
+  const saveProfile = async (name) => {
+    setError('')
+    setNotice('')
+    const { error: err, value } = validate()
+    if (err) {
+      setError(err)
+      return false
+    }
+    setBusy(true)
+    try {
+      const res = await api.createProfile({
+        name,
+        host: value.host,
+        port: value.port,
+        bots: value.bots,
+        auth: config.auth,
+        version: config.version.trim() || undefined,
+        viewDistance: value.viewDistance
+      })
+      onProfilesChange([...profiles, res.data])
+      setSelectedProfileId(res.data.id)
+      setNotice(`Saved profile "${res.data.name}" with ${value.bots.length} bot(s).`)
+      toast(`Profile "${res.data.name}" saved`, 'success')
+      return true
+    } catch (e) {
+      const msg = errorMessage(e, 'Failed to save profile')
+      setError(msg)
+      toast(msg, 'error')
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const deleteProfile = async (id) => {
+    setError('')
+    setNotice('')
+    setBusy(true)
+    try {
+      await api.deleteProfile(id)
+      onProfilesChange(profiles.filter((p) => p.id !== id))
+      setSelectedProfileId('')
+      setNotice('Profile deleted.')
+      toast('Profile deleted', 'success')
+    } catch (e) {
+      const msg = errorMessage(e, 'Failed to delete profile')
+      setError(msg)
+      toast(msg, 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const deployProfileRoster = async (id) => {
+    const profile = profiles.find((p) => p.id === id)
+    setError('')
+    setNotice('')
+    setBusy(true)
+    try {
+      const res = await api.startProfile(id)
+      const { started = [], errors = [] } = res.data
+      setNotice(`Started ${started.length} bot(s) from "${profile?.name || 'profile'}".`)
+      if (errors.length) setError(errors.join(' • '))
+      toast(started.length ? `Deploying ${started.length} bot(s) from "${profile?.name || 'profile'}"` : 'No bots started', started.length ? 'success' : 'info')
+    } catch (e) {
+      const msg = errorMessage(e, 'Failed to deploy profile roster')
+      setError(msg)
+      toast(msg, 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const deployAllProfiles = async () => {
+    setError('')
+    setNotice('')
+    setBusy(true)
+    try {
+      const res = await api.startProfiles()
+      const { started = [], errors = [] } = res.data
+      setNotice(started.length ? `Started ${started.length} profile bot(s).` : 'No bots started from profiles.')
+      if (errors.length) setError(errors.join(' • '))
+      toast(started.length ? `Deployed ${started.length} bot(s) from profiles` : 'No bots started', started.length ? 'success' : 'info')
+    } catch (e) {
+      const msg = errorMessage(e, 'Failed to deploy profiles')
+      setError(msg)
+      toast(msg, 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const startDeployment = async () => {
-    setLoading(true);
-    const { host, port, username, count } = config;
+    setError('')
+    setNotice('')
+    const { error: err, value } = validate()
+    if (err) return setError(err)
+
+    setLoading(true)
+    const failures = []
+    let successCount = 0
+
     try {
-      for (let i = 0; i < count; i++) {
-        const finalName = count > 1 ? `${username}_${i + 1}` : username;
-        await API.post('/start', { host, port, username: finalName });
+      for (let i = 0; i < value.bots.length; i++) {
+        const name = value.bots[i]
+        try {
+          await api.start({
+            host: value.host,
+            port: value.port,
+            username: name,
+            auth: config.auth,
+            version: config.version.trim() || undefined,
+            viewDistance: value.viewDistance
+          })
+          successCount += 1
+        } catch (e) {
+          failures.push(errorMessage(e, `Failed to start ${name}`))
+        }
+        if (i < value.bots.length - 1) await sleep(200)
       }
-    } catch (err) {
-      console.error("Deployment failed", err);
+
+      if (successCount > 0) {
+        const text = `Deployed ${successCount} named bot${successCount === 1 ? '' : 's'}${failures.length ? ` (${failures.length} failed)` : ''}`
+        setNotice(text)
+        toast(text, 'success')
+      }
+      if (failures.length) {
+        setError(failures[0])
+        toast(failures[0], 'error')
+      }
+    } finally {
+      setLoading(false)
     }
-    setLoading(false);
-  };
+  }
 
   return (
-    <div className="space-y-6">
-    {/* Input Group */}
-    <div className="space-y-4">
-    {/* Host Input */}
-    <div className="space-y-2">
-    <label className="text-[11px] uppercase tracking-wider font-bold text-neutral-500 ml-1">
-    Server Address
-    </label>
-    <div className="relative group">
-    <Server className="absolute left-3 top-2.5 text-neutral-600 group-focus-within:text-white transition-colors" size={16} />
-    <input
-    className="w-full bg-black border border-neutral-800 rounded-md py-2 pl-10 pr-4 text-sm outline-none focus:border-neutral-500 transition-all placeholder:text-neutral-700"
-    placeholder="e.g. mc.hypixel.net"
-    onChange={e => setConfig({...config, host: e.target.value})}
-    />
-    </div>
-    </div>
+    <div className="space-y-5">
+      <ProfileBar
+        profiles={profiles}
+        selectedId={selectedProfileId}
+        selectedProfile={profiles.find((p) => p.id === selectedProfileId)}
+        onSelect={loadProfile}
+        onSave={saveProfile}
+        onDelete={deleteProfile}
+        onDeployAll={deployAllProfiles}
+        onDeployProfile={deployProfileRoster}
+        busy={busy}
+      />
 
-    {/* Port & Username Row */}
-    <div className="grid grid-cols-2 gap-4">
-    <div className="space-y-2">
-    <label className="text-[11px] uppercase tracking-wider font-bold text-neutral-500 ml-1">
-    Port
-    </label>
-    <div className="relative">
-    <Hash className="absolute left-3 top-2.5 text-neutral-600" size={16} />
-    <input
-    className="w-full bg-black border border-neutral-800 rounded-md py-2 pl-10 pr-4 text-sm outline-none focus:border-neutral-500 transition-all"
-    defaultValue="25565"
-    onChange={e => setConfig({...config, port: e.target.value})}
-    />
-    </div>
-    </div>
-    <div className="space-y-2">
-    <label className="text-[11px] uppercase tracking-wider font-bold text-neutral-500 ml-1">
-    Username
-    </label>
-    <div className="relative">
-    <User className="absolute left-3 top-2.5 text-neutral-600" size={16} />
-    <input
-    className="w-full bg-black border border-neutral-800 rounded-md py-2 pl-10 pr-4 text-sm outline-none focus:border-neutral-500 transition-all"
-    placeholder="Steve"
-    onChange={e => setConfig({...config, username: e.target.value})}
-    />
-    </div>
-    </div>
-    </div>
+      <div className="space-y-4">
+        <Field label="Server Address" icon={Server}>
+          <input
+            className="field py-2.5 pl-9 pr-3 text-[13px]"
+            placeholder="play.example.com"
+            value={config.host}
+            onChange={onChange('host')}
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
+          />
+        </Field>
 
-    {/* Batch Count */}
-    <div className="space-y-2">
-    <label className="text-[11px] uppercase tracking-wider font-bold text-neutral-500 ml-1">
-    Instance Count
-    </label>
-    <div className="relative">
-    <Layers className="absolute left-3 top-2.5 text-neutral-600" size={16} />
-    <input
-    type="number"
-    className="w-full bg-black border border-neutral-800 rounded-md py-2 pl-10 pr-4 text-sm outline-none focus:border-neutral-500 transition-all"
-    defaultValue="1"
-    min="1"
-    max="10"
-    onChange={e => setConfig({...config, count: parseInt(e.target.value)})}
-    />
-    </div>
-    </div>
-    </div>
+        <Field label="Port" icon={Hash}>
+          <input
+            className="field py-2.5 pl-9 pr-3 text-[13px] font-mono"
+            value={config.port}
+            onChange={onChange('port')}
+            inputMode="numeric"
+          />
+        </Field>
 
-    {/* Action Footer */}
-    <div className="pt-4 border-t border-neutral-800">
-    <button
-    onClick={startDeployment}
-    disabled={loading || !config.host}
-    className="w-full bg-white text-black font-bold py-2.5 rounded-md text-xs uppercase tracking-widest hover:bg-neutral-200 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2"
-    >
-    {loading ? (
-      <div className="w-4 h-4 border-2 border-black/20 border-t-black rounded-full animate-spin" />
-    ) : (
-      <>
-      <Plus size={14} strokeWidth={3} />
-      Deploy Cluster
-      </>
-    )}
-    </button>
-    <p className="text-[10px] text-neutral-600 text-center mt-3 italic">
-    Provisioning may take up to 5s per instance.
-    </p>
+        <BotRosterEditor bots={config.bots} onChange={onRosterChange} />
+
+        <div>
+          <button
+            type="button"
+            onClick={() => setShowAdvanced((v) => !v)}
+            className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 hover:text-slate-200 transition-colors"
+          >
+            <SlidersHorizontal size={12} className="text-accent-400/80" /> Advanced options
+            <span className={`transition-transform ${showAdvanced ? 'rotate-180' : ''}`}>▾</span>
+          </button>
+
+          {showAdvanced && (
+            <div className="grid grid-cols-3 gap-3 mt-3 p-3 panel-inset animate-fade-up">
+              <Field label="Version">
+                <input value={config.version} onChange={onChange('version')} placeholder="auto" maxLength={32} className="field px-2.5 py-1.5 text-[11px] font-mono" />
+              </Field>
+              <Field label="Auth">
+                <select value={config.auth} onChange={onChange('auth')} className="field px-2 py-1.5 text-[11px]">
+                  <option value="offline">Offline</option>
+                  <option value="microsoft">Microsoft</option>
+                </select>
+              </Field>
+              <Field label="View dist.">
+                <input value={config.viewDistance} onChange={onChange('viewDistance')} placeholder="auto" inputMode="numeric" className="field px-2.5 py-1.5 text-[11px] font-mono" />
+              </Field>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {error && (
+        <p className="flex items-start gap-2 text-[11px] text-rose-300 bg-rose-500/10 border border-rose-500/20 rounded-lg px-3 py-2.5">
+          <AlertCircle size={13} className="mt-0.5 shrink-0" /> {error}
+        </p>
+      )}
+      {notice && !error && (
+        <p className="flex items-start gap-2 text-[11px] text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 rounded-lg px-3 py-2.5">
+          <CheckCircle2 size={13} className="mt-0.5 shrink-0" /> {notice}
+        </p>
+      )}
+
+      <div className="pt-1">
+        <button
+          onClick={startDeployment}
+          disabled={loading || busy}
+          className="btn btn-primary w-full py-3 text-xs uppercase tracking-[0.16em]"
+        >
+          {loading ? <span className="spinner" /> : <Rocket size={14} />}
+          {loading ? 'Deploying...' : `Deploy ${config.bots.length} Bot${config.bots.length === 1 ? '' : 's'}`}
+        </button>
+        <p className="text-[10px] text-slate-600 text-center mt-3">
+          Offline-mode by default. Use only on servers where you have permission.
+        </p>
+      </div>
     </div>
-    </div>
-  );
+  )
 }
